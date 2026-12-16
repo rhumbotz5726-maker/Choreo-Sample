@@ -7,9 +7,11 @@ package frc.robot.subsystems;
 import com.studica.frc.AHRS;
 import com.studica.frc.AHRS.NavXComType;
 
+import choreo.trajectory.SwerveSample;
 import edu.wpi.first.hal.FRCNetComm.tInstances;
 import edu.wpi.first.hal.FRCNetComm.tResourceType;
 import edu.wpi.first.hal.HAL;
+import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
@@ -23,6 +25,7 @@ import edu.wpi.first.wpilibj.ADIS16470_IMU;
 import edu.wpi.first.wpilibj.ADIS16470_IMU.IMUAxis;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import frc.robot.RobotContainer;
+import frc.robot.Constants;
 import frc.robot.Constants.DriveConstants;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
@@ -74,7 +77,7 @@ public class DriveSubsystem extends SubsystemBase {
       DriveConstants.kBackRightChassisAngularOffset);
 
   // The gyro sensor
-        private final static AHRS m_gyro = new AHRS(NavXComType.kMXP_SPI);
+  private final static AHRS m_gyro = new AHRS(NavXComType.kMXP_SPI);
 
   // Odometry class for tracking robot pose
   SwerveDriveOdometry m_odometry = new SwerveDriveOdometry(
@@ -226,4 +229,38 @@ public class DriveSubsystem extends SubsystemBase {
   public double getTurnRate() {
     return m_gyro.getRate() * (DriveConstants.kGyroReversed ? -1.0 : 1.0);
   }
+
+   public void followTrajectory(SwerveSample sample) {
+            
+         final PIDController xController = new PIDController(10.0, 0.0, 0.0);
+         final PIDController yController = new PIDController(10.0, 0.0, 0.0);
+         final PIDController headingController = new PIDController(7.5, 0.0, 0.0);
+        // Get the current pose of the robot
+        Pose2d pose = getPose();
+        SmartDashboard.putString("sample", "" + sample.omega);
+        
+        // Generate the next speeds for the robot
+        ChassisSpeeds speeds = new ChassisSpeeds(
+            sample.vx + xController.calculate(pose.getX(), sample.x),
+            sample.vy + yController.calculate(pose.getY(), sample.y),
+            sample.omega + headingController.calculate(pose.getRotation().getRadians(), sample.heading)
+        );
+
+ 
+            drive(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond, speeds.omegaRadiansPerSecond, true);
+        SmartDashboard.putString("xspeed", "" + speeds.vxMetersPerSecond);
+
+    }
+    public void autoResetGyo(Pose2d pose2d){
+        m_gyro.reset();
+        resetOdometry(pose2d);
+    }
+
+        public void setModuleStates(ChassisSpeeds chassisSpeeds) {
+            Math.hypot(chassisSpeeds.vxMetersPerSecond, chassisSpeeds.vyMetersPerSecond);
+            ChassisSpeeds targetSpeeds = ChassisSpeeds.discretize(chassisSpeeds, 0.02);
+            SwerveModuleState[] swerveModuleStates =
+                Constants.DriveConstants.kDriveKinematics.toSwerveModuleStates(targetSpeeds);
+            setModuleStates(swerveModuleStates);
+        }
 }
